@@ -3,6 +3,7 @@ API Routes for Air Quality System
 
 RESTful endpoints for accessing real-time and historical AQI data.
 """
+import math
 from datetime import datetime, timedelta
 from typing import Optional, List
 from fastapi import APIRouter, HTTPException, Query
@@ -23,6 +24,78 @@ from app.services.aqi import AQIProcessingService
 
 router = APIRouter()
 
+
+def _build_current_aqi_response(reading: dict) -> CurrentAQIResponse:
+    return CurrentAQIResponse(
+        location_id=reading["location_id"],
+        location_name=reading["location_name"],
+        aqi_value=reading["aqi_value"],
+        aqi_category=reading["aqi_category"],
+        pm25=float(reading["pm25"]) if reading.get("pm25") else None,
+        pm10=float(reading["pm10"]) if reading.get("pm10") else None,
+        timestamp=reading.get("timestamp"),
+        last_updated=reading.get("updated_at") or reading.get("timestamp"),
+    )
+
+
+def _parse_coordinate_location_id(location_id: str) -> Optional[tuple[float, float]]:
+    try:
+        lat_str, lon_str = [part.strip() for part in location_id.split(",", 1)]
+        return float(lat_str), float(lon_str)
+    except (ValueError, AttributeError):
+        return None
+
+
+def _get_cached_nearest_reading(lat: float, lon: float, max_distance: float = 0.05) -> Optional[dict]:
+    conn = db.get_client()
+    cursor = conn.cursor()
+    cursor.execute("""
+        SELECT * FROM aqi_readings
+        ORDER BY timestamp DESC
+    """)
+    rows = cursor.fetchall()
+
+    nearest = None
+    nearest_distance = None
+
+    for row in rows:
+        reading = dict(row)
+        coords = _parse_coordinate_location_id(reading.get("location_id", ""))
+        if not coords:
+            continue
+
+        cached_lat, cached_lon = coords
+        distance = math.hypot(cached_lat - lat, cached_lon - lon)
+        if distance <= max_distance and (nearest_distance is None or distance < nearest_distance):
+            nearest = reading
+            nearest_distance = distance
+
+    return nearest
+
+
+def _get_cached_city_reading(city: str, state: Optional[str], country: str) -> Optional[dict]:
+    conn = db.get_client()
+    cursor = conn.cursor()
+    patterns = [city.strip()]
+    if state:
+        patterns.append(f"{city.strip()},{state.strip()},{country.strip()}")
+
+    for pattern in patterns:
+        cursor.execute(
+            """
+            SELECT * FROM aqi_readings
+            WHERE location_name = ? OR location_id = ?
+            ORDER BY timestamp DESC
+            LIMIT 1
+            """,
+            (city.strip(), pattern),
+        )
+        row = cursor.fetchone()
+        if row:
+            return dict(row)
+
+    return None
+
 @router.get("/aqi/by-coordinates", response_model=CurrentAQIResponse)
 async def get_aqi_by_coordinates(
     lat: float = Query(..., description="Latitude"),
@@ -36,18 +109,12 @@ async def get_aqi_by_coordinates(
         # Save to DB
         aqi_service = AQIProcessingService(db)
         saved = await aqi_service.store_aqi_reading(data)
-        
-        return CurrentAQIResponse(
-            location_id=saved["location_id"],
-            location_name=saved["location_name"],
-            aqi_value=saved["aqi_value"],
-            aqi_category=saved["aqi_category"],
-            pm25=saved.get("pm25"),
-            pm10=saved.get("pm10"),
-            timestamp=saved.get("timestamp"),
-            last_updated=saved.get("updated_at") or saved.get("timestamp"),
-        )
+
+        return _build_current_aqi_response(saved)
     except IQAirAPIError as e:
+        cached = _get_cached_nearest_reading(lat, lon)
+        if cached:
+            return _build_current_aqi_response(cached)
         status_code = 404 if e.status_code == 404 or "not_found" in e.message else 400
         raise HTTPException(status_code=status_code, detail=f"IQAir API Error: {e.message}")
     except Exception as e:
@@ -64,17 +131,11 @@ async def get_aqi_by_city(
         data = await iqair_service.get_city_aqi(city, actual_state, country)
         aqi_service = AQIProcessingService(db)
         saved = await aqi_service.store_aqi_reading(data)
-        return CurrentAQIResponse(
-            location_id=saved["location_id"],
-            location_name=saved["location_name"],
-            aqi_value=saved["aqi_value"],
-            aqi_category=saved["aqi_category"],
-            pm25=saved.get("pm25"),
-            pm10=saved.get("pm10"),
-            timestamp=saved.get("timestamp"),
-            last_updated=saved.get("updated_at") or saved.get("timestamp"),
-        )
+        return _build_current_aqi_response(saved)
     except IQAirAPIError as e:
+        cached = _get_cached_city_reading(city, state, country)
+        if cached:
+            return _build_current_aqi_response(cached)
         status_code = 404 if e.status_code == 404 or "not_found" in e.message else 400
         raise HTTPException(status_code=status_code, detail=f"IQAir API Error: {e.message}")
     except Exception as e:
@@ -172,6 +233,14 @@ async def get_aqi_statistics(
             WHERE location_id = ? AND timestamp >= ?
         ''', (location_id, start_date.isoformat()))
         rows = cursor.fetchall()
+
+        if not rows:
+            cursor.execute('''
+                SELECT aqi_value, pm25, pm10 FROM aqi_readings
+                WHERE location_id = ?
+                ORDER BY timestamp ASC
+            ''', (location_id,))
+            rows = cursor.fetchall()
 
         if not rows:
             raise HTTPException(status_code=404, detail="No data found for location")

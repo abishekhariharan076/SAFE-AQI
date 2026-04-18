@@ -3,6 +3,36 @@ import { MapPin, Droplets, TrendingUp, AlertTriangle } from 'lucide-react'
 import { StatCard, LoadingSpinner } from '../components'
 import aqiAPI from '../api/aqi'
 
+const SAMPLE_LOCATIONS = [
+  {
+    location_id: 'demo-london',
+    location_name: 'London',
+    aqi_value: 39,
+    aqi_category: 'Good',
+    pm25: 12.1,
+    pm10: 21.3,
+    last_updated: new Date().toISOString(),
+  },
+  {
+    location_id: 'demo-sathy-1',
+    location_name: 'Sathyamangalam',
+    aqi_value: 69,
+    aqi_category: 'Moderate',
+    pm25: 35.2,
+    pm10: 48.4,
+    last_updated: new Date().toISOString(),
+  },
+  {
+    location_id: 'demo-sathy-2',
+    location_name: 'Coimbatore Region',
+    aqi_value: 82,
+    aqi_category: 'Moderate',
+    pm25: 41.8,
+    pm10: 56.2,
+    last_updated: new Date().toISOString(),
+  },
+]
+
 export default function Locations() {
   const [loading, setLoading] = useState(true)
   const [locations, setLocations] = useState([])
@@ -18,7 +48,8 @@ export default function Locations() {
         setError(null)
       } catch (err) {
         console.error('Failed to fetch locations:', err)
-        setError('Failed to load locations. Please try again later.')
+        setLocations(SAMPLE_LOCATIONS)
+        setError(err?.response?.data?.detail || 'Backend unavailable. Showing demo locations.')
       } finally {
         setLoading(false)
       }
@@ -51,10 +82,6 @@ export default function Locations() {
     return <LoadingSpinner text="Loading locations..." />
   }
 
-  if (error) {
-    return <div className="text-red-500 p-4 font-semibold text-center">{error}</div>
-  }
-
   const avgAqi = locations.length > 0 
     ? Math.round(locations.reduce((sum, loc) => sum + loc.aqi_value, 0) / locations.length) 
     : 0
@@ -63,6 +90,13 @@ export default function Locations() {
 
   return (
     <div className="space-y-6">
+      {error && (
+        <div className="bg-white border-2 border-black p-4 text-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]">
+          <p className="font-semibold uppercase text-xl border-b-2 border-black inline-block mb-2">Demo Mode</p>
+          <p className="font-medium">{error}</p>
+        </div>
+      )}
+
       {/* Header Stats */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard

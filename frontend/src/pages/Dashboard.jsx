@@ -78,7 +78,10 @@ export default function Dashboard() {
       if (parsedLoc.type === 'city') {
         setSelectedLocation({ id: 'pending', name: `${parsedLoc.city}, ${parsedLoc.state}` });
       } else {
-        setSelectedLocation({ id: 'pending', name: `Detected Location (${parsedLoc.lat.toFixed(2)}, ${parsedLoc.lon.toFixed(2)})` });
+        setSelectedLocation({
+          id: parsedLoc.location_id || 'pending',
+          name: parsedLoc.name || 'Detecting nearby location...',
+        });
       }
 
       if (parsedLoc.type === 'coords') {
@@ -89,6 +92,13 @@ export default function Dashboard() {
       
       setCurrentAQI(aqiData)
       setSelectedLocation({ id: aqiData.location_id, name: aqiData.location_name })
+      if (parsedLoc.type === 'coords') {
+        localStorage.setItem('userLocation', JSON.stringify({
+          ...parsedLoc,
+          name: aqiData.location_name,
+          location_id: aqiData.location_id,
+        }))
+      }
 
       // Fetch health risk assessment
       const riskData = await aqiAPI.getHealthRisk(aqiData.aqi_value)
