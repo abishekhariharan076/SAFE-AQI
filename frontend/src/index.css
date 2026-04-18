@@ -1,0 +1,44 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  font-family: Inter, system-ui, Avenir, Helvetica, Arial, sans-serif;
+  line-height: 1.5;
+  font-weight: 400;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background-color: #ffffff;
+  color: #000000;
+}
+
+/* AQI Category Colors (Now Monochrome Brutalist) */
+.aqi-good, .aqi-moderate, .aqi-usg, .aqi-unhealthy, .aqi-very-unhealthy, .aqi-hazardous {
+  background-color: #ffffff;
+  color: #000000;
+  border: 2px solid #000000;
+}
+
+/* Card Styles */
+.card {
+  @apply bg-[#E5F0F9] rounded-none border-2 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] p-6 transition-transform duration-300 hover:-translate-y-1 hover:shadow-[6px_6px_0px_0px_rgba(0,0,0,1)];
+}
+
+/* Stat Card Styles */
+.stat-card {
+  @apply bg-[#E5F0F9] rounded-none border-2 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] p-4 text-center;
+}
+
+/* Loading Spinner */
+.spinner {
+  @apply animate-spin rounded-full border-2 border-white border-t-black;
+}
+
+/* Remove Glass morphism */
+.glass {
+  background: #E5F0F9;
+  border: 2px solid #000000;
+}
